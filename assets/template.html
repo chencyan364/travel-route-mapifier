@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>__TITLE__</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+      crossorigin="" />
+<style>
+  html, body { margin:0; padding:0; height:100%; font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; }
+  #map { position: absolute; top: 0; bottom: 0; left: 0; right: 0; }
+
+  .info {
+    position: absolute; top: 12px; right: 12px; z-index: 1000;
+    background: rgba(255,255,255,0.96); padding: 12px 14px;
+    border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,0.15);
+    max-width: 280px; line-height: 1.5; font-size: 13px;
+  }
+  .info h3 { margin: 0 0 6px 0; font-size: 15px; color: #c0392b; }
+  .info .sub { color:#666; font-size:12px; margin-bottom: 8px; }
+  .legend { display:flex; flex-wrap:wrap; gap:4px 6px; }
+  .legend-item { display:flex; align-items:center; gap:5px; font-size:11px; background:#f5f5f5; padding:2px 6px; border-radius:8px; }
+  .legend-swatch { display:inline-block; min-width:24px; text-align:center; color:#fff; padding:1px 4px; border-radius:6px; font-weight:bold; font-size:10px; }
+
+  .day-marker {
+    display: flex; flex-direction: column; align-items: center;
+    font-family: "Microsoft YaHei", sans-serif;
+    text-align: center;
+    pointer-events: auto;
+  }
+  .day-marker .badge {
+    display: inline-block;
+    min-width: 28px; height: 22px; line-height: 22px;
+    padding: 0 6px;
+    border-radius: 11px;
+    color: #fff; font-weight: bold; font-size: 12px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+    border: 2px solid #fff;
+    white-space: nowrap;
+  }
+  .day-marker .label {
+    margin-top: 2px;
+    background: rgba(255,255,255,0.95);
+    color: #2c3e50;
+    font-size: 11px;
+    padding: 1px 5px;
+    border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .day-marker.start .badge { background: #27ae60; }
+  .day-marker.end .badge { background: #c0392b; }
+
+  .popup-title { font-weight:bold; color:#c0392b; margin-bottom:4px; font-size:14px; }
+  .popup-day { display:inline-block; background:#c0392b; color:#fff; padding:1px 7px; border-radius:10px; font-size:11px; margin-right:6px; }
+  .popup-meta { color:#666; font-size:12px; margin-top:4px; }
+  .leaflet-popup-content { margin: 10px 12px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="info">
+  <h3>__TITLE__</h3>
+  <div class="sub">__SUBTITLE__</div>
+  <div class="legend" id="legend"></div>
+  <div class="sub" style="margin-top:8px; border-top:1px dashed #ccc; padding-top:6px;">
+    🟢 <b>D1</b> 起点　🔴 <b>D__LAST_DAY__</b> 终点<br/>
+    点击标记查看每日详情
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+        crossorigin=""></script>
+<script>
+  const DAYS = __DAYS_JSON__;
+
+  const map = L.map('map', { zoomControl: true, scrollWheelZoom: true })
+    .setView([40.0, 80.0], 6);
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 18,
+    attribution: '© OpenStreetMap contributors'
+  }).addTo(map);
+
+  // Dx 标签图标
+  function makeDayIcon(day, label, color, isStart, isEnd) {
+    const cls = isStart ? 'start' : isEnd ? 'end' : '';
+    const html = `
+      <div class="day-marker ${cls}">
+        <div class="badge" style="background:${color}">D${day}</div>
+        <div class="label">${label}</div>
+      </div>`;
+    return L.divIcon({
+      html, className: '',
+      iconSize: [80, 50],
+      iconAnchor: [40, 12],
+      popupAnchor: [0, -10]
+    });
+  }
+
+  const allMarkers = [];
+  const lastDay = DAYS[DAYS.length - 1].day;
+
+  DAYS.forEach(d => {
+    const latlngs = d.points.map(p => [p.lat, p.lng]);
+    L.polyline(latlngs, {
+      color: d.color,
+      weight: 5,
+      opacity: 0.9,
+      dashArray: d.day === lastDay ? '6, 8' : null
+    }).addTo(map);
+
+    d.points.forEach((p, idx) => {
+      const isStart = (d.day === 1 && idx === 0);
+      const isEnd = (d.day === lastDay && idx === 0 && d.points.length === 1);
+      const icon = makeDayIcon(d.day, p.label, d.color, isStart, isEnd);
+      const marker = L.marker([p.lat, p.lng], { icon }).addTo(map);
+      marker.bindPopup(
+        `<div class="popup-title"><span class="popup-day">D${d.day}</span>${p.name}</div>` +
+        `<div style="font-size:13px; white-space:pre-line;">${p.info || ''}</div>` +
+        `<div class="popup-meta">📍 ${p.lat.toFixed(2)}°N, ${p.lng.toFixed(2)}°E</div>`
+      );
+      allMarkers.push(marker);
+    });
+  });
+
+  const group = L.featureGroup(allMarkers);
+  map.fitBounds(group.getBounds().pad(0.15));
+
+  const legend = document.getElementById('legend');
+  DAYS.forEach(d => {
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    item.innerHTML = `<span class="legend-swatch" style="background:${d.color}">D${d.day}</span>`;
+    legend.appendChild(item);
+  });
+</script>
+</body>
+</html>
