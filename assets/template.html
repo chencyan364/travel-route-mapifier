@@ -59,6 +59,11 @@
   .popup-day { display:inline-block; background:#c0392b; color:#fff; padding:1px 7px; border-radius:10px; font-size:11px; margin-right:6px; }
   .popup-meta { color:#666; font-size:12px; margin-top:4px; }
   .leaflet-popup-content { margin: 10px 12px; }
+
+  .legend-item { cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; user-select: none; }
+  .legend-item:hover { transform: translateY(-1px); box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
+  .legend-item.active { box-shadow: 0 0 0 2px #c0392b, 0 1px 4px rgba(0,0,0,0.2); }
+  .legend-swatch { cursor: pointer; }
 </style>
 </head>
 <body>
@@ -70,7 +75,7 @@
   <div class="legend" id="legend"></div>
   <div class="sub" style="margin-top:8px; border-top:1px dashed #ccc; padding-top:6px;">
     🟢 <b>D1</b> 起点　🔴 <b>D__LAST_DAY__</b> 终点<br/>
-    点击标记查看每日详情
+    👆 <b>点击图例跳转到对应天数</b>
   </div>
 </div>
 
@@ -105,17 +110,23 @@
   }
 
   const allMarkers = [];
+  const dayLayers = [];   // 每条 polyline 对应一天
+  const dayMarkers = {};  // day → markers[]
+  const dayPolylines = {}; // day → polyline
   const lastDay = DAYS[DAYS.length - 1].day;
 
   DAYS.forEach(d => {
     const latlngs = d.points.map(p => [p.lat, p.lng]);
-    L.polyline(latlngs, {
+    const line = L.polyline(latlngs, {
       color: d.color,
       weight: 5,
       opacity: 0.9,
       dashArray: d.day === lastDay ? '6, 8' : null
     }).addTo(map);
+    dayPolylines[d.day] = line;
+    dayLayers.push(line);
 
+    const markersForDay = [];
     d.points.forEach((p, idx) => {
       const isStart = (d.day === 1 && idx === 0);
       const isEnd = (d.day === lastDay && idx === 0 && d.points.length === 1);
@@ -127,19 +138,74 @@
         `<div class="popup-meta">📍 ${p.lat.toFixed(2)}°N, ${p.lng.toFixed(2)}°E</div>`
       );
       allMarkers.push(marker);
+      markersForDay.push(marker);
     });
+    dayMarkers[d.day] = markersForDay;
   });
 
   const group = L.featureGroup(allMarkers);
   map.fitBounds(group.getBounds().pad(0.15));
 
+  // 高亮指定天的样式
+  function highlightDay(day, on) {
+    const line = dayPolylines[day];
+    if (line) {
+      line.setStyle({
+        weight: on ? 9 : 5,
+        opacity: on ? 1 : 0.9,
+      });
+      if (on) line.bringToFront();
+    }
+    const markers = dayMarkers[day] || [];
+    markers.forEach(m => {
+      if (on) m.openPopup();
+      else m.closePopup();
+    });
+  }
+
+  // 点击图例跳转到对应天
   const legend = document.getElementById('legend');
-  DAYS.forEach(d => {
+  DAYS.forEach((d, idx) => {
     const item = document.createElement('div');
     item.className = 'legend-item';
+    item.title = `点击跳转到 D${d.day}`;
+    item.dataset.day = d.day;
     item.innerHTML = `<span class="legend-swatch" style="background:${d.color}">D${d.day}</span>`;
+
+    item.addEventListener('click', () => {
+      // 取消其他高亮
+      document.querySelectorAll('.legend-item.active').forEach(el => {
+        el.classList.remove('active');
+        highlightDay(parseInt(el.dataset.day), false);
+      });
+
+      // 高亮当前天
+      item.classList.add('active');
+      highlightDay(d.day, true);
+
+      // 缩放到该天的范围
+      const markers = dayMarkers[d.day] || [];
+      if (markers.length === 0) return;
+      if (markers.length === 1) {
+        map.setView(markers[0].getLatLng(), 10, { animate: true });
+      } else {
+        const dayGroup = L.featureGroup(markers);
+        map.fitBounds(dayGroup.getBounds().pad(0.4), { animate: true, maxZoom: 12 });
+      }
+    });
+
     legend.appendChild(item);
   });
+
+  // "回到全图"：双击图例区域
+  legend.addEventListener('dblclick', (e) => {
+    document.querySelectorAll('.legend-item.active').forEach(el => {
+      el.classList.remove('active');
+      highlightDay(parseInt(el.dataset.day), false);
+    });
+    map.fitBounds(group.getBounds().pad(0.15), { animate: true });
+  });
+  legend.title = '点击天数跳转；双击图例区域回到全图';
 </script>
 </body>
 </html>

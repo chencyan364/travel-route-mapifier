@@ -1,1 +1,5 @@
 .trae/rules/git-commit-message.md
+scripts/__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

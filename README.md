@@ -47,12 +47,13 @@ cat days.json | python scripts/render.py --stdin tour.html --title "标题"
 travel-route-mapifier/
 ├── SKILL.md                      # 技能说明：完整工作流
 ├── scripts/
-│   └── render.py                 # JSON → HTML 渲染器
+│   └── render.py                 # JSON → HTML 渲染器（纯标准库）
 ├── assets/
 │   ├── template.html             # HTML 模板（禁止修改，样式固化）
-│   └── sample-days.json          # 目标 JSON 格式样例
+│   ├── sample-days.json          # 目标 JSON 格式样例
+│   └── coordinates.json          # 坐标表（与 extraction-rules.md §4 同步）
 └── references/
-    └── extraction-rules.md       # 抽取规则 + 坐标表 + 配色表
+    └── extraction-rules.md       # 抽取规则 + 配色表
 ```
 
 ## 📄 JSON 格式
